@@ -1,0 +1,39 @@
+installCRDs: true
+
+replicaCount: 2
+
+webhook:
+  replicaCount: 2
+  timeoutSeconds: 10
+
+cainjector:
+  replicaCount: 2
+
+prometheus:
+  enabled: false
+  servicemonitor:
+    enabled: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi
+
+extraObjects:
+  - apiVersion: cert-manager.io/v1
+    kind: ClusterIssuer
+    metadata:
+      name: letsencrypt-prod
+    spec:
+      acme:
+        email: nassimsaid22@gmail.com
+        server: https://acme-v02.api.letsencrypt.org/directory
+        privateKeySecretRef:
+          name: letsencrypt-prod-private-key
+        solvers:
+          - http01:
+              ingress:
+                class: traefik

@@ -1,0 +1,60 @@
+replicas: 2
+
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik
+
+providers:
+  kubernetesIngress:
+    publishedService:
+      enabled: true
+
+certificatesResolvers: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+
+metrics:
+  prometheus:
+    enabled: false
+    addEntryPointsLabels: false
+    addServicesLabels: false
+
+ping:
+  enabled: true
+  entryPoint: ping
+
+ports:
+  web:
+    port: 80
+    expose:
+      default: true
+    exposedPort: 80
+    nodePort: ${web_nodeport}
+  websecure:
+    port: 443
+    expose:
+      default: true
+    exposedPort: 443
+    nodePort: ${websecure_nodeport}
+  ping:
+    port: 9000
+    expose:
+      default: true
+    exposedPort: 9000
+    nodePort: ${ping_nodeport}
+
+service:
+  type: NodePort
+
+log:
+  level: INFO
+
+rbac:
+  enabled: true

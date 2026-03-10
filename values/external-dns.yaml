@@ -1,0 +1,21 @@
+provider:
+  name: google
+
+sources:
+  - ingress
+  - service
+
+policy: sync
+
+registry: txt
+txtOwnerId: external-dns
+
+domainFilters:
+  - example.com
+
+interval: 1m
+logLevel: info
+
+extraArgs:
+  - --google-project=<project_id>
+  - --google-zone-visibility=public

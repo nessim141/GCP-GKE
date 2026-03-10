@@ -1,0 +1,10 @@
+terraform.tfvars
+*.tfstate
+*.tfstate.backup
+.terraform/
+kubeconfig
+.vscode/
+terraform.tfvars
+*.tfstate
+*.tfstate.backup
+.terraform/
