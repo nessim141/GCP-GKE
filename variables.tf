@@ -99,24 +99,29 @@ variable "deletion_protection" {
   default     = false
 }
 
-# ── Traefik NodePorts ─────────────────────────
+# ── DNS (OVH) ─────────────────────────────────
 
-variable "traefik_web_nodeport" {
-  description = "NodePort for Traefik HTTP (80)."
-  type        = number
-  default     = 30080
+variable "domain" {
+  description = "Domain name managed by external-dns."
+  type        = string
 }
 
-variable "traefik_websecure_nodeport" {
-  description = "NodePort for Traefik HTTPS (443)."
-  type        = number
-  default     = 30443
+variable "ovh_application_key" {
+  description = "OVH API application key."
+  type        = string
+  sensitive   = true
 }
 
-variable "traefik_ping_nodeport" {
-  description = "NodePort for Traefik health check ping (9000)."
-  type        = number
-  default     = 30900
+variable "ovh_application_secret" {
+  description = "OVH API application secret."
+  type        = string
+  sensitive   = true
+}
+
+variable "ovh_consumer_key" {
+  description = "OVH API consumer key."
+  type        = string
+  sensitive   = true
 }
 
 # ── Load Balancer ─────────────────────────────
@@ -127,22 +132,10 @@ variable "lb_timeout_sec" {
   default     = 30
 }
 
-variable "lb_max_utilization" {
-  description = "Max utilization per instance (0.0–1.0) before traffic is sent elsewhere."
+variable "lb_max_connections_per_endpoint" {
+  description = "Max connections per NEG endpoint before traffic is sent elsewhere."
   type        = number
-  default     = 0.8
-}
-
-variable "lb_max_rate_per_instance" {
-  description = "Max requests per second per instance."
-  type        = number
-  default     = 500
-}
-
-variable "lb_capacity_scaler" {
-  description = "Fraction of backend capacity to use (0.0–1.0)."
-  type        = number
-  default     = 1.0
+  default     = 100
 }
 
 variable "lb_health_check_interval" {

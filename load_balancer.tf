@@ -1,39 +1,37 @@
-# Global External TCP Proxy Load Balancer for Traefik
-# Traffic flow: Client → GCP TCP Proxy LB → Node private IP:NodePort → Traefik pods
+# Global External TCP Proxy Load Balancer for Traefik (NEG-based)
+# Traffic flow: Client → GCP TCP Proxy LB → Pod IP:Port (via NEG)
 
 locals {
-  instance_group_urls = flatten([
-    for np in data.google_container_cluster.gke.node_pool :
-    [for ig in np.instance_group_urls : ig]
-  ])
+  traefik_neg_names = {
+    web       = "${var.cluster_name}-traefik-web-neg"
+    websecure = "${var.cluster_name}-traefik-websecure-neg"
+  }
 
   traefik_ports = {
-    web       = { port = "80",  nodeport = var.traefik_web_nodeport }
-    websecure = { port = "443", nodeport = var.traefik_websecure_nodeport }
+    web       = "80"
+    websecure = "443"
   }
+
+  node_zones = toset(data.google_container_cluster.gke.node_locations)
 }
 
 # ──────────────────────────────────────────────
-# Instance group data + named ports
+# NEG data sources (created by GKE NEG controller)
 # ──────────────────────────────────────────────
-data "google_compute_instance_group" "node_pool" {
-  count     = length(local.instance_group_urls)
-  self_link = local.instance_group_urls[count.index]
-}
-
-resource "google_compute_instance_group_named_port" "traefik" {
+data "google_compute_network_endpoint_group" "traefik" {
   for_each = {
-    for pair in setproduct(keys(local.traefik_ports), range(length(local.instance_group_urls))) :
+    for pair in setproduct(keys(local.traefik_neg_names), tolist(local.node_zones)) :
     "${pair[0]}-${pair[1]}" => {
-      key   = pair[0]
-      group = local.instance_group_urls[pair[1]]
-      port  = local.traefik_ports[pair[0]].nodeport
+      key  = pair[0]
+      zone = pair[1]
     }
   }
 
-  group = each.value.group
-  name  = "traefik-${each.value.key}"
-  port  = each.value.port
+  name    = local.traefik_neg_names[each.value.key]
+  zone    = each.value.zone
+  project = var.project_id
+
+  depends_on = [helm_release.traefik]
 }
 
 # ──────────────────────────────────────────────
@@ -45,14 +43,14 @@ resource "google_compute_global_address" "traefik" {
 }
 
 # ──────────────────────────────────────────────
-# Health check (Traefik /ping via NodePort)
+# Health check (Traefik /ping on pod port 9000)
 # ──────────────────────────────────────────────
 resource "google_compute_health_check" "traefik" {
   name    = "${var.cluster_name}-traefik-hc"
   project = var.project_id
 
   http_health_check {
-    port         = var.traefik_ping_nodeport
+    port         = 9000
     request_path = "/ping"
   }
 
@@ -62,7 +60,7 @@ resource "google_compute_health_check" "traefik" {
   unhealthy_threshold = 3
 }
 
-# Allow GCP health-check probes to reach nodes
+# Allow GCP health-check probes to reach pods
 resource "google_compute_firewall" "traefik_health_check" {
   name    = "${var.cluster_name}-traefik-allow-hc"
   project = var.project_id
@@ -70,7 +68,7 @@ resource "google_compute_firewall" "traefik_health_check" {
 
   allow {
     protocol = "tcp"
-    ports    = [tostring(var.traefik_web_nodeport), tostring(var.traefik_websecure_nodeport), tostring(var.traefik_ping_nodeport)]
+    ports    = ["80", "443", "9000"]
   }
 
   source_ranges = ["130.211.0.0/22", "35.191.0.0/16"]
@@ -87,18 +85,14 @@ resource "google_compute_backend_service" "traefik" {
 
   load_balancing_scheme = "EXTERNAL_MANAGED"
   protocol              = "TCP"
-  port_name             = "traefik-${each.key}"
   timeout_sec           = var.lb_timeout_sec
-  locality_lb_policy    = "ROUND_ROBIN"
 
   dynamic "backend" {
-    for_each = data.google_compute_instance_group.node_pool
+    for_each = local.node_zones
     content {
-      group                 = backend.value.id
-      balancing_mode        = "UTILIZATION"
-      max_utilization       = var.lb_max_utilization
-      max_rate_per_instance = var.lb_max_rate_per_instance
-      capacity_scaler       = var.lb_capacity_scaler
+      group                        = data.google_compute_network_endpoint_group.traefik["${each.key}-${backend.value}"].id
+      balancing_mode               = "CONNECTION"
+      max_connections_per_endpoint = var.lb_max_connections_per_endpoint
     }
   }
 
@@ -126,7 +120,7 @@ resource "google_compute_global_forwarding_rule" "traefik" {
   project               = var.project_id
   target                = google_compute_target_tcp_proxy.traefik[each.key].id
   ip_address            = google_compute_global_address.traefik.address
-  port_range            = each.value.port
+  port_range            = each.value
   load_balancing_scheme = "EXTERNAL_MANAGED"
 }
 

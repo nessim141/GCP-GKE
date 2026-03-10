@@ -1,5 +1,5 @@
 provider:
-  name: google
+  name: ovh
 
 sources:
   - ingress
@@ -11,11 +11,17 @@ registry: txt
 txtOwnerId: external-dns
 
 domainFilters:
-  - example.com
+  - ${domain}
 
 interval: 1m
 logLevel: info
 
-extraArgs:
-  - --google-project=<project_id>
-  - --google-zone-visibility=public
+env:
+  - name: OVH_ENDPOINT
+    value: ovh-eu
+  - name: OVH_APPLICATION_KEY
+    value: ${ovh_application_key}
+  - name: OVH_APPLICATION_SECRET
+    value: ${ovh_application_secret}
+  - name: OVH_CONSUMER_KEY
+    value: ${ovh_consumer_key}

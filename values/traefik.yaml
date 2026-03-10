@@ -36,22 +36,21 @@ ports:
     expose:
       default: true
     exposedPort: 80
-    nodePort: ${web_nodeport}
   websecure:
     port: 443
     expose:
       default: true
     exposedPort: 443
-    nodePort: ${websecure_nodeport}
   ping:
     port: 9000
     expose:
       default: true
     exposedPort: 9000
-    nodePort: ${ping_nodeport}
 
 service:
-  type: NodePort
+  type: ClusterIP
+  annotations:
+    cloud.google.com/neg: '{"exposed_ports":{"80":{"name":"${neg_web}"},"443":{"name":"${neg_websecure}"}}}'
 
 log:
   level: INFO

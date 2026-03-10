@@ -20,7 +20,12 @@ resource "helm_release" "external_dns" {
 	create_namespace = true
 
 	values = [
-		file("${path.module}/values/external-dns.yaml")
+		templatefile("${path.module}/values/external-dns.yaml", {
+			ovh_application_key    = var.ovh_application_key
+			ovh_application_secret = var.ovh_application_secret
+			ovh_consumer_key       = var.ovh_consumer_key
+			domain                 = var.domain
+		})
 	]
 }
 
@@ -34,9 +39,8 @@ resource "helm_release" "traefik" {
 
 	values = [
 		templatefile("${path.module}/values/traefik.yaml", {
-			web_nodeport       = var.traefik_web_nodeport
-			websecure_nodeport = var.traefik_websecure_nodeport
-			ping_nodeport      = var.traefik_ping_nodeport
+			neg_web       = "${var.cluster_name}-traefik-web-neg"
+			neg_websecure = "${var.cluster_name}-traefik-websecure-neg"
 		})
 	]
 }
