@@ -6,6 +6,7 @@ variable "project_id" {
 variable "cluster_name" {
   description = "GKE cluster name."
   type        = string
+  default     = "nessim-youssef-custom-dns-gke-cluster"
 }
 
 variable "region" {
@@ -16,11 +17,19 @@ variable "region" {
 variable "network" {
   description = "VPC network name."
   type        = string
+  default     = "default"
 }
 
 variable "subnetwork" {
   description = "VPC subnetwork name."
   type        = string
+  default     = "default"
+}
+
+variable "kubernetes_version" {
+  description = "The Kubernetes version of the masters. If set to 'latest' it will pull latest available version in the selected region."
+  type        = string
+  default     = "latest"
 }
 
 variable "enable_private_endpoint" {
@@ -86,6 +95,7 @@ variable "node_pool_disk_size_gb" {
 variable "ip_range_pods" {
   description = "Secondary range name for GKE Pods."
   type        = string
+  default     = "gke-pods-range"
 }
 
 variable "ip_range_services" {

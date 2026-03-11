@@ -19,10 +19,6 @@ output "location" {
   value       = module.gke.location
 }
 
-output "kubeconfig_path" {
-  description = "Path to the generated kubeconfig file."
-  value       = local_file.kubeconfig.filename
-}
 
 output "load_balancer_ip" {
   description = "Traefik load balancer IP address."
