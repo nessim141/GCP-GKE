@@ -10,20 +10,28 @@ variable "cluster_name" {
 }
 
 variable "region" {
-  description = "GKE region or zone."
-  type        = string
+  description = "The region to host the cluster in"
+  default     = "us-central1"
 }
 
 variable "network" {
-  description = "VPC network name."
-  type        = string
-  default     = "default"
+  description = "The VPC network created to host the cluster in"
+  default     = "nessim-youssef-custom-dns-gke-vpc"
 }
 
 variable "subnetwork" {
-  description = "VPC subnetwork name."
-  type        = string
-  default     = "default"
+  description = "The subnetwork created to host the cluster in"
+  default     = "gke-subnet"
+}
+
+variable "ip_range_pods_name" {
+  description = "The secondary ip range to use for pods"
+  default     = "ip-range-pods"
+}
+
+variable "ip_range_services_name" {
+  description = "The secondary ip range to use for services"
+  default     = "ip-range-svc"
 }
 
 variable "kubernetes_version" {

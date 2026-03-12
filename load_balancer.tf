@@ -16,6 +16,14 @@ locals {
 }
 
 # ──────────────────────────────────────────────
+# Wait for the GKE NEG controller to create NEGs
+# ──────────────────────────────────────────────
+resource "time_sleep" "wait_for_neg" {
+  create_duration = "90s"
+  depends_on      = [helm_release.traefik]
+}
+
+# ──────────────────────────────────────────────
 # NEG data sources (created by GKE NEG controller)
 # ──────────────────────────────────────────────
 data "google_compute_network_endpoint_group" "traefik" {
@@ -31,7 +39,7 @@ data "google_compute_network_endpoint_group" "traefik" {
   zone    = each.value.zone
   project = var.project_id
 
-  depends_on = [helm_release.traefik]
+  depends_on = [time_sleep.wait_for_neg]
 }
 
 # ──────────────────────────────────────────────
@@ -64,7 +72,7 @@ resource "google_compute_health_check" "traefik" {
 resource "google_compute_firewall" "traefik_health_check" {
   name    = "${var.cluster_name}-traefik-allow-hc"
   project = var.project_id
-  network = var.network
+  network = module.gcp-network.network_name
 
   allow {
     protocol = "tcp"
@@ -72,6 +80,7 @@ resource "google_compute_firewall" "traefik_health_check" {
   }
 
   source_ranges = ["130.211.0.0/22", "35.191.0.0/16"]
+  target_tags   = ["owner-nessim-youssef"]
 }
 
 # ──────────────────────────────────────────────
