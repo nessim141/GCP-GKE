@@ -10,20 +10,30 @@ variable "cluster_name" {
 }
 
 variable "region" {
-  description = "GKE region or zone."
-  type        = string
+  description = "The region to host the cluster in"
+  default     = "us-central1"
 }
 
 variable "network" {
-  description = "VPC network name."
-  type        = string
-  default     = "default"
+  description = "The VPC network created to host the cluster in"
+  default     = "nessim-youssef-custom-dns-gke-vpc"
 }
 
 variable "subnetwork" {
-  description = "VPC subnetwork name."
+  description = "The subnetwork created to host the cluster in"
+  default     = "gke-subnet"
+}
+
+variable "ip_range_pods_name" {
+  description = "The secondary ip range name to use for pods."
   type        = string
-  default     = "default"
+  default     = "ip-range-pods"
+}
+
+variable "ip_range_services_name" {
+  description = "The secondary ip range name to use for services."
+  type        = string
+  default     = "ip-range-svc"
 }
 
 variable "kubernetes_version" {
@@ -48,12 +58,6 @@ variable "master_ipv4_cidr_block" {
   description = "CIDR block for the master network (required for private clusters)."
   type        = string
   default     = "172.16.0.0/28"
-}
-
-variable "node_pool_name" {
-  description = "Node pool name."
-  type        = string
-  default     = "default-pool"
 }
 
 variable "node_pool_machine_type" {
@@ -90,17 +94,6 @@ variable "node_pool_disk_size_gb" {
   description = "Boot disk size in GB."
   type        = number
   default     = 100
-}
-
-variable "ip_range_pods" {
-  description = "Secondary range name for GKE Pods."
-  type        = string
-  default     = "gke-pods-range"
-}
-
-variable "ip_range_services" {
-  description = "Secondary range name for GKE Services."
-  type        = string
 }
 
 variable "deletion_protection" {
