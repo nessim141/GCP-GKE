@@ -1,157 +1,181 @@
-# GCP-GKE
+# GCP GKE Platform (Traefik + cert-manager + ExternalDNS)
 
-GKE Standard cluster with Traefik ingress, cert-manager, and ExternalDNS (OVH), fronted by a Global External TCP Proxy Load Balancer using Network Endpoint Groups (NEGs).
+Terraform stack that provisions:
+
+- A private-capable GKE Standard cluster
+- A VPC/subnet with secondary pod/service ranges
+- Traefik ingress (ClusterIP) exposed through GCP NEGs
+- A global external managed TCP load balancer (ports 80/443)
+- cert-manager with a preconfigured Let's Encrypt ClusterIssuer
+- ExternalDNS with OVH provider
 
 ## Architecture
 
-```
+```text
 Client
-  │
-  ▼
-GCP Global TCP Proxy LB (static IP)
-  │
-  ▼ (NEG — direct pod routing)
-Traefik pods (ports 80/443)
-  │
-  ▼
-Kubernetes Services / Ingress routes
+  -> Global Forwarding Rule (80/443)
+  -> Target TCP Proxy
+  -> Backend Service (EXTERNAL_MANAGED)
+  -> Zonal NEGs (Traefik pods)
+  -> Traefik
+  -> Kubernetes Ingress / Services
 ```
 
-The load balancer bypasses kube-proxy entirely — traffic goes straight from the GCP backend service to pod IPs via zonal NEGs created automatically by the GKE NEG controller.
+Health checks target Traefik `/ping` on port `9000`.
 
-## Components
+## Versions
 
-| Component | Version | Purpose |
-|-----------|---------|---------|
-| [terraform-google-modules/kubernetes-engine](https://registry.terraform.io/modules/terraform-google-modules/kubernetes-engine/google/) | 44.0.0 | GKE Standard cluster |
-| [Traefik](https://traefik.io/) (Helm) | Chart 34.4.0 | Ingress controller (ClusterIP + NEG) |
-| [cert-manager](https://cert-manager.io/) (Helm) | v1.17.0 | TLS certificate automation |
-| [ExternalDNS](https://github.com/kubernetes-sigs/external-dns) (Helm) | 1.15.2 | DNS record management (OVH) |
+| Component | Version |
+|---|---|
+| Terraform | >= 1.3 |
+| google provider | >= 7.17.0, < 8 |
+| kubernetes provider | >= 2.10, < 4 |
+| helm provider | ~> 3.0 |
+| terraform-google-modules/kubernetes-engine | 44.0.0 |
+| cert-manager chart | v1.17.0 |
+| external-dns chart | 1.15.2 |
+| traefik chart | 34.4.0 |
 
 ## Prerequisites
 
-- Terraform >= 1.3
-- GCP project with the following APIs enabled:
+- `terraform` installed
+- `gcloud` CLI authenticated to the target project
+- GCP project with APIs enabled:
   - Kubernetes Engine API
   - Compute Engine API
-- A VPC network and subnetwork with secondary IP ranges for pods and services
-- OVH API credentials ([create them here](https://api.ovh.com/createToken/))
+- OVH credentials for ExternalDNS:
+  - `ovh_application_key`
+  - `ovh_application_secret`
+  - `ovh_consumer_key`
 
-## Usage
+## Configure
 
-1. **Clone and configure**
+Update `terraform.tfvars`:
 
-   ```bash
-   cp terraform.tfvars.example terraform.tfvars   # if starting fresh
-   ```
+```hcl
+project_id = "my-gcp-project-id"
+region     = "us-central1"
 
-   Edit `terraform.tfvars` with your values:
+cluster_name = "my-gke-cluster"
 
-   ```hcl
-   project_id = "my-gcp-project"
-   region     = "europe-west1"
+network                = "my-vpc"
+subnetwork             = "my-subnet"
+ip_range_pods_name     = "pods-range"
+ip_range_services_name = "services-range"
 
-   cluster_name = "my-cluster"
+domain                 = "example.com"
+ovh_application_key    = "..."
+ovh_application_secret = "..."
+ovh_consumer_key       = "..."
+```
 
-   network           = "my-vpc"
-   subnetwork        = "my-subnet"
-   ip_range_pods     = "pods"
-   ip_range_services = "services"
+## Deploy
 
-   domain                 = "example.com"
-   ovh_application_key    = "..."
-   ovh_application_secret = "..."
-   ovh_consumer_key       = "..."
-   ```
+```bash
+terraform init
+terraform plan
+terraform apply
+```
 
-2. **Deploy**
+The deployment:
 
-   ```bash
-   terraform init
-   terraform plan
-   terraform apply
-   ```
+- Creates VPC/subnet and secondary ranges
+- Creates GKE cluster and node pool
+- Installs Helm releases (`cert-manager`, `external-dns`, `traefik`)
+- Waits for NEGs to appear
+- Creates global TCP load balancer and static IP
+- Writes kubeconfig to `~/.kube/config`
 
-3. **Connect to the cluster**
+## Verify
 
-   A kubeconfig file is generated automatically. You can also run:
+Get key outputs:
 
-   ```bash
-   gcloud container clusters get-credentials $(terraform output -raw cluster_name) \
-     --region $(terraform output -raw location) \
-     --project <your-project-id>
-   ```
+```bash
+terraform output cluster_name
+terraform output location
+terraform output load_balancer_ip
+terraform output kubeconfig_path
+```
 
-4. **Point your domain**
+Check cluster access:
 
-   Create a DNS `A` record for your domain pointing to the load balancer IP:
+```bash
+kubectl get nodes
+kubectl get pods -A
+```
 
-   ```bash
-   terraform output load_balancer_ip
-   ```
+## DNS
 
-   ExternalDNS will manage records automatically for annotated Ingress/Service resources.
+Create/verify an `A` record for your domain to the value from:
+
+```bash
+terraform output -raw load_balancer_ip
+```
+
+ExternalDNS will reconcile records for supported Ingress/Service resources under the configured `domainFilters`.
 
 ## Variables
 
 ### Required
 
 | Name | Description |
-|------|-------------|
+|---|---|
 | `project_id` | GCP project ID |
-| `cluster_name` | GKE cluster name |
-| `region` | GCP region |
-| `network` | VPC network name |
-| `subnetwork` | VPC subnetwork name |
-| `ip_range_pods` | Secondary range name for pods |
-| `ip_range_services` | Secondary range name for services |
-| `domain` | Domain name managed by ExternalDNS |
-| `ovh_application_key` | OVH API application key (sensitive) |
-| `ovh_application_secret` | OVH API application secret (sensitive) |
-| `ovh_consumer_key` | OVH API consumer key (sensitive) |
+| `domain` | Root domain managed by ExternalDNS |
+| `ovh_application_key` | OVH API key |
+| `ovh_application_secret` | OVH API secret |
+| `ovh_consumer_key` | OVH consumer key |
 
-### Optional
+### Optional (selected)
 
-| Name | Default | Description |
-|------|---------|-------------|
-| `enable_private_endpoint` | `false` | Private API server endpoint only |
-| `enable_private_nodes` | `false` | Nodes with internal IPs only |
-| `master_ipv4_cidr_block` | `172.16.0.0/28` | Master network CIDR |
-| `node_pool_name` | `default-pool` | Node pool name |
-| `node_pool_machine_type` | `e2-standard-4` | Node machine type |
-| `node_pool_image_type` | `COS_CONTAINERD` | Node image type |
-| `node_pool_node_count` | `1` | Initial node count |
-| `node_pool_min_count` | `1` | Autoscaling min |
-| `node_pool_max_count` | `3` | Autoscaling max |
-| `node_pool_disk_size_gb` | `100` | Boot disk size (GB) |
-| `deletion_protection` | `false` | Cluster deletion protection |
-| `lb_timeout_sec` | `30` | Backend service timeout (seconds) |
-| `lb_max_connections_per_endpoint` | `100` | Max connections per NEG endpoint |
-| `lb_health_check_interval` | `10` | Health check interval (seconds) |
+| Name | Default |
+|---|---|
+| `cluster_name` | `nessim-youssef-custom-dns-gke-cluster` |
+| `region` | `us-central1` |
+| `network` | `nessim-youssef-custom-dns-gke-vpc` |
+| `subnetwork` | `gke-subnet` |
+| `ip_range_pods_name` | `ip-range-pods` |
+| `ip_range_services_name` | `ip-range-svc` |
+| `kubernetes_version` | `latest` |
+| `enable_private_endpoint` | `false` |
+| `enable_private_nodes` | `false` |
+| `master_ipv4_cidr_block` | `172.16.0.0/28` |
+| `node_pool_machine_type` | `e2-standard-4` |
+| `node_pool_node_count` | `1` |
+| `node_pool_min_count` | `1` |
+| `node_pool_max_count` | `3` |
+| `deletion_protection` | `false` |
+| `lb_timeout_sec` | `30` |
+| `lb_max_connections_per_endpoint` | `100` |
+| `lb_health_check_interval` | `10` |
 
 ## Outputs
 
-| Name | Description |
-|------|-------------|
+| Output | Description |
+|---|---|
 | `cluster_name` | GKE cluster name |
-| `endpoint` | Kubernetes API server endpoint |
+| `endpoint` | Kubernetes API endpoint |
 | `ca_certificate` | Cluster CA certificate (sensitive) |
-| `location` | Cluster location |
-| `kubeconfig_path` | Path to generated kubeconfig file |
-| `load_balancer_ip` | Traefik load balancer static IP |
+| `location` | Cluster region/location |
+| `kubeconfig_path` | Kubeconfig path written by Terraform |
+| `load_balancer_ip` | Global static IP for Traefik LB |
 
-## File Structure
+## Notes
 
+- `values/cert-manager.yaml` currently contains a hardcoded ACME email. Update it before production use.
+- `local_file.kubeconfig` writes to `~/.kube/config` and can overwrite local kubeconfig content.
+- NEGs are discovered after Traefik deployment; a short wait (`time_sleep`) is expected during apply.
+
+## Files
+
+```text
+main.tf            # GKE cluster module
+networking.tf      # VPC and subnet
+providers.tf       # Providers and auth data sources
+components.tf      # Helm releases
+load_balancer.tf   # Global TCP proxy LB + NEG backends
+kubeconfig.tf      # Kubeconfig generation
+variables.tf       # Inputs
+outputs.tf         # Outputs
+values/*.yaml      # Helm values templates
 ```
-├── main.tf              # GKE cluster module
-├── providers.tf         # Provider configs (google, kubernetes, helm)
-├── components.tf        # Helm releases (cert-manager, external-dns, traefik)
-├── load_balancer.tf     # Global TCP Proxy LB with NEG backends
-├── variables.tf         # Input variables
-├── outputs.tf           # Output values
-├── terraform.tfvars     # Variable values (do not commit secrets)
-└── values/
-    ├── cert-manager.yaml    # cert-manager Helm values
-    ├── external-dns.yaml    # ExternalDNS Helm values (OVH provider)
-    └── traefik.yaml         # Traefik Helm values (ClusterIP + NEG annotations)
-``` 
